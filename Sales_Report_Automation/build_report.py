@@ -185,7 +185,8 @@ def load_clients(path: Path) -> pd.DataFrame:
     return clients
 
 
-def build(raw: Path, out: Path, clients_path: Path | None = None) -> dict:
+def load_clean(raw: Path, clients_path: Path | None = None) -> tuple[pd.DataFrame, pd.DataFrame, dict]:
+    """Read, clean and join everything; return clean lines, issues and counts."""
     clients_path = clients_path or raw / "clients.xlsx"
     exports = sorted(p for p in raw.iterdir()
                      if p.suffix.lower() in {".csv", ".xlsx"} and p.resolve() != clients_path.resolve())
@@ -205,7 +206,11 @@ def build(raw: Path, out: Path, clients_path: Path | None = None) -> dict:
                                        f"client_id={cid}: {len(grp)} lines, {grp['total'].sum():.2f} kept in the totals"]
     sales["client_name"] = sales["client_name"].fillna(UNKNOWN)
     sales["city"] = sales["city"].fillna("")
+    stats["files"] = len(exports)
+    return sales, issues, stats
 
+
+def summarise(sales: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
     monthly = (sales.groupby("month")
                .agg(invoices=("invoice_id", "nunique"), lines=("invoice_id", "size"),
                     units=("quantity", "sum"), revenue=("total", "sum"))
@@ -213,14 +218,15 @@ def build(raw: Path, out: Path, clients_path: Path | None = None) -> dict:
     by_client = (sales.groupby(["client_id", "client_name", "city"], dropna=False)
                  .agg(invoices=("invoice_id", "nunique"), revenue=("total", "sum"))
                  .sort_values("revenue", ascending=False).reset_index())
+    return monthly, by_client
 
-    # Reconciliation: every view of the data must add up to the same revenue
+
+def write_report(sales: pd.DataFrame, issues: pd.DataFrame, out) -> None:
+    """Write the four-sheet report to a path or a file-like object, after checking the totals."""
+    monthly, by_client = summarise(sales)
     grand = round(sales["total"].sum(), 2)
     if not (round(monthly["revenue"].sum(), 2) == round(by_client["revenue"].sum(), 2) == grand):
         raise AssertionError("Totals do not reconcile between sheets")
-    stats["revenue_total"] = grand
-
-    out.parent.mkdir(parents=True, exist_ok=True)
     cols = ["invoice_id", "line", "date", "month", "client_id", "client_name", "city",
             "quantity", "unit_price", "total", "source_file", "source_row"]
     with pd.ExcelWriter(out, engine="openpyxl") as xl:
@@ -231,8 +237,14 @@ def build(raw: Path, out: Path, clients_path: Path | None = None) -> dict:
         for ws in xl.book.worksheets:
             for col in ws.columns:
                 ws.column_dimensions[col[0].column_letter].width = min(60, max(12, max(len(str(c.value or "")) for c in col) + 2))
+
+
+def build(raw: Path, out: Path, clients_path: Path | None = None) -> dict:
+    sales, issues, stats = load_clean(raw, clients_path)
+    stats["revenue_total"] = round(sales["total"].sum(), 2)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    write_report(sales, issues, out)
     stats["issues"] = len(issues)
-    stats["files"] = len(exports)
     return stats
 
 

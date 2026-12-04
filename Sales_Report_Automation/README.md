@@ -44,6 +44,17 @@ Before writing, the script checks that the monthly sheet, the client sheet and t
                  files: 3
 ```
 
+## Interactive dashboard
+
+`dashboard.py` puts the same pipeline behind a Streamlit app: upload your exports and client file (or use the sample data), filter by month, client and city, see revenue, invoices, average invoice and units, charts by month and by client, the clean data, the issues list, and download the filtered Excel report or a CSV.
+
+![Sales dashboard](docs/dashboard.png)
+
+```bash
+pip install streamlit plotly
+streamlit run dashboard.py
+```
+
 ## Input rules
 
 - **Sales exports** (`.csv` or `.xlsx`), one row per invoice line, with `invoice_id`, `client_id`, `date`, `quantity`, `unit_price` under any spelling listed in `COLUMN_MAP`. An optional `line` (or `product`, `sku`) column makes the duplicate check exact. Without it, two lines of one invoice with the same date, quantity and price look like a duplicate.
@@ -53,14 +64,14 @@ Before writing, the script checks that the monthly sheet, the client sheet and t
 ## Run it
 
 ```bash
-pip install pandas openpyxl pytest
+pip install pandas openpyxl pytest streamlit plotly
 python make_sample_data.py     # creates the messy sample exports (synthetic data)
 python build_report.py         # builds reports/sales_report.xlsx
-python -m pytest -q            # 21 tests, including a full run that checks the totals reconcile
+python -m pytest -q            # 22 tests, including a full run that checks the totals reconcile and a dashboard test
 ```
 
 Point it at your own files with `python build_report.py --raw path/to/exports --clients path/to/customers.csv --out report.xlsx`.
 
 ## Tech
 
-Python, pandas, openpyxl, pytest
+Python, pandas, openpyxl, Streamlit, Plotly, pytest
